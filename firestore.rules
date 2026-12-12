@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signedIn() && me().status == 'active'; }
+    function admin() { return active() && me().role == 'admin'; }
+    function siOrAdmin() { return active() && me().role in ['si', 'admin']; }
+    match /registrationChallenges/{id} { allow read, write: if false; }
+    match /usernames/{id} { allow read: if signedIn(); allow write: if false; }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || admin() || siOrAdmin());
+      allow create, delete: if false;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL','bio']);
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
